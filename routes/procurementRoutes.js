@@ -1,50 +1,54 @@
 const express = require("express");
 const { body, validationResult } = require("express-validator");
-const Procurement = require("/models/Procurement");
+const Procurement = require("../models/procurement");
 const { protect, authorize } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
+
+// ============================
+// CREATE PROCUREMENT
+// ============================
 router.post(
   "/",
   protect,
   authorize("Manager"),
   [
-    body("produceName").isAlphanumeric(),
-    body("produceType").isAlpha().isLength({ min: 2 }),
-    body("tonnage").isNumeric().isLength({ min: 3 }),
-    body("cost").isNumeric().isLength({ min: 5 }),
-    body("dealerName").isLength({ min: 2 }),
+    body("produceName").trim().isLength({ min: 2 }),
+    body("produceType").trim().isLength({ min: 2 }),
+    body("tonnage").isFloat({ min: 1 }),
+    body("cost").isFloat({ min: 1 }),
+    body("dealerName").trim().isLength({ min: 2 }),
     body("branch").isIn(["Maganjo", "Matugga"]),
     body("contact").matches(/^\+?\d{10,15}$/),
-    body("sellingPrice").isNumeric()
+    body("sellingPrice").isFloat({ min: 1 })
   ],
   async (req, res) => {
     const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json(errors);
+    if (!errors.isEmpty())
+      return res.status(400).json({ errors: errors.array() });
 
-    const record = new Procurement(req.body);
-    const saved = await record.save();
-    res.status(201).json(saved);
+    try {
+      const record = new Procurement(req.body);
+      const saved = await record.save();
+      res.status(201).json(saved);
+    } catch (error) {
+      res.status(500).json({ message: "Server Error" });
+    }
   }
 );
 
+
+// ============================
+// GET ALL PROCUREMENT
+// ============================
+router.get("/", protect, async (req, res) => {
+  try {
+    const records = await Procurement.find().sort({ createdAt: -1 });
+    res.json(records);
+  } catch (error) {
+    res.status(500).json({ message: "Server Error" });
+  }
+});
+
 module.exports = router;
-
-
-/**
- * @swagger
- * /procurement:
- *   post:
- *     summary: Record procurement (Manager only)
- *     tags: [Procurement]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *     responses:
- *       201:
- *         description: Procurement recorded
- *       400:
- *         description: Validation error
- */
